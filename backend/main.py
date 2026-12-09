@@ -1,4 +1,5 @@
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -7,10 +8,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
-from . import models, schemas
-from .database import SessionLocal, engine, get_db
-from .routers import auth, chat, checkin, locations, users
-from .routers.auth import get_password_hash
+# Hosts start this file in two ways: "uvicorn backend.main:app" from the
+# repository root, and "uvicorn main:app" from inside the backend folder.
+# The second way leaves the repository root off sys.path, so add it. The
+# absolute imports below then work in both cases.
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from backend import models, schemas  # noqa: E402
+from backend.database import SessionLocal, engine, get_db  # noqa: E402
+from backend.routers import auth, chat, checkin, locations, users  # noqa: E402
+from backend.routers.auth import get_password_hash  # noqa: E402
 
 models.Base.metadata.create_all(bind=engine)
 
