@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SparkIcon, CloseIcon, SendIcon } from './Icons';
-
-const BASE_URL = 'http://127.0.0.1:8000';
+import { BASE_URL } from '../api';
 
 const QUICK_QUESTIONS = [
   'How does QR check-in work?',

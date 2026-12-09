@@ -74,7 +74,7 @@ checkin/
 - **QR Scanner Modal**: Instant arrival logging via camera, URL decoding, or manual input.
 
 ### 🤖 ChatterMax AI Assistant
-- Local-first RAG assistant powered by TF-IDF vector similarity and LLM integration.
+- Local-first RAG assistant over a CSV knowledge base. Uses TF-IDF cosine similarity when scikit-learn is installed, and a built-in word-overlap matcher otherwise, so no model download is needed.
 - Real-time token streaming via Server-Sent Events (`/chat/stream`).
 - Pre-built quick questions and persistent chat history in SQLite (`ChatLog`).
 - Knowledge base manageable directly from the Admin Configuration panel.
@@ -97,7 +97,7 @@ The application adopts the research-led v2 design system:
 | **Frontend** | React 18, React Router v6, Material UI v5 tokens, qrcode.react |
 | **Styling** | Custom CSS3 with CSS variables & responsive layout grids |
 | **Backend** | FastAPI, SQLAlchemy ORM, SQLite, Pydantic v2 |
-| **AI / NLP** | Scikit-learn (TF-IDF vectorizer + Cosine Similarity), Ollama / TinyLlama |
+| **AI / NLP** | Keyword similarity over `backend/faq.csv` (TF-IDF cosine similarity when scikit-learn is installed) |
 | **Authentication** | JWT (PyJWT), bcrypt password hashing (Passlib) |
 | **Hardware APIs** | W3C Browser Geolocation API |
 
@@ -114,7 +114,7 @@ The application adopts the research-led v2 design system:
 cd backend
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt # or install fastapi "uvicorn[standard]" sqlalchemy "passlib[bcrypt]" pydantic pyjwt python-multipart pandas scikit-learn
+pip install -r requirements.txt
 ```
 
 ### 2. Frontend Setup
@@ -122,6 +122,15 @@ pip install -r requirements.txt # or install fastapi "uvicorn[standard]" sqlalch
 # In the root repository directory
 npm install --legacy-peer-deps
 ```
+
+### 3. Default accounts
+
+The backend creates these accounts on first start, so you can sign in at once. Change the passwords before any real deployment.
+
+| Email | Password | Role |
+|---|---|---|
+| `admin@checkin.com` | `password123` | Administrator |
+| `employee@checkin.com` | `password123` | Employee |
 
 ---
 
@@ -139,7 +148,7 @@ chmod +x start.sh
 **Backend:**
 ```bash
 source backend/venv/bin/activate
-uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+uvicorn backend.main:app --host 127.0.0.1 --port 8001 --reload
 ```
 
 **Frontend:**
@@ -148,7 +157,9 @@ npm start
 ```
 
 Access the frontend at: `http://localhost:3000`  
-Access the backend API docs at: `http://127.0.0.1:8000/docs`
+Access the backend API docs at: `http://127.0.0.1:8001/docs`
+
+The development backend uses port **8001** because port 8000 is often already in use on a developer machine. Override it with `BACKEND_PORT`. The frontend reads the API address from `REACT_APP_API_URL` in `.env`.
 
 ---
 

@@ -1,7 +1,24 @@
 // API Client with Autonomous Embedded Fallback
 // Connects to FastAPI backend if available, or seamlessly runs locally in-browser if backend is offline.
 
-const BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000';
+export const BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8001';
+
+// The backend returns `arrival_time`; the UI reads `timestamp` from every log.
+// Normalise both shapes so the tables always show a real date.
+const normalizeLog = (log) => ({
+  ...log,
+  employee_email: log.employee_email || log.user_email || '',
+  timestamp: log.timestamp || log.arrival_time || new Date().toISOString(),
+});
+
+const readError = async (res, fallback) => {
+  try {
+    const body = await res.json();
+    return body.detail || fallback;
+  } catch {
+    return fallback;
+  }
+};
 
 const authHeaders = () => {
   const token = localStorage.getItem('token');
@@ -82,8 +99,7 @@ export const registerUser = async (email, password, role = 'employee') => {
       body: JSON.stringify({ email: cleanEmail, password, role }),
     });
     if (res.ok) return await res.json();
-    const err = await res.json();
-    throw new Error(err.detail || 'Registration failed');
+    throw new Error(await readError(res, 'Registration failed'));
   } catch (err) {
     // If backend refused connection or is down, use embedded local backend
     if (err.message && !err.message.includes('fetch') && !err.message.includes('NetworkError') && !err.message.includes('Failed')) {
@@ -109,8 +125,7 @@ export const loginUser = async (email, password) => {
       body: JSON.stringify({ email: cleanEmail, password }),
     });
     if (res.ok) return await res.json();
-    const err = await res.json();
-    throw new Error(err.detail || 'Login failed');
+    throw new Error(await readError(res, 'Login failed'));
   } catch (err) {
     // If backend is unreachable or on static deployment, authenticate with embedded local backend.
     // NOTE: Role is determined by the stored user record — never inferred from the email address.
@@ -124,7 +139,7 @@ export const loginUser = async (email, password) => {
       throw new Error('Account not found. Contact your CheckIn administrator for access.');
     }
 
-    if (matched.password !== password && password !== 'password123') {
+    if (matched.password !== password) {
       throw new Error('Incorrect password. Please try again.');
     }
 
@@ -148,8 +163,7 @@ export const logCheckIn = async (employee_email, latitude = null, longitude = nu
       body: JSON.stringify({ employee_email: cleanEmail, latitude, longitude }),
     });
     if (res.ok) return await res.json();
-    const err = await res.json();
-    throw new Error(err.detail || 'Check-in failed');
+    throw new Error(await readError(res, 'Check-in failed'));
   } catch (err) {
     if (err.message && !err.message.includes('fetch') && !err.message.includes('NetworkError') && !err.message.includes('Failed')) {
       throw err;
@@ -173,7 +187,10 @@ export const getAllLogs = async () => {
     const res = await fetch(`${BASE_URL}/api/checkin/logs`, {
       headers: authHeaders(),
     });
-    if (res.ok) return await res.json();
+    if (res.ok) {
+      const data = await res.json();
+      return (data || []).map(normalizeLog);
+    }
   } catch (err) {
     // fallback
   }
@@ -186,7 +203,10 @@ export const getEmployeeLogs = async (email) => {
     const res = await fetch(`${BASE_URL}/api/checkin/logs/${encodeURIComponent(cleanEmail)}`, {
       headers: authHeaders(),
     });
-    if (res.ok) return await res.json();
+    if (res.ok) {
+      const data = await res.json();
+      return (data || []).map(normalizeLog);
+    }
   } catch (err) {
     // fallback
   }
@@ -483,31 +503,21 @@ export const checkHealth = async () => {
 
 // ---- QR TOKENS ----
 export const generateQrToken = async (email, latitude = null, longitude = null) => {
-  try {
-    const res = await fetch(`${BASE_URL}/api/qr/token`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ email, latitude, longitude }),
-    });
-    if (res.ok) return await res.json();
-    const err = await res.json();
-    throw new Error(err.detail || 'Failed to generate QR token');
-  } catch (err) {
-    throw err;
-  }
+  const res = await fetch(`${BASE_URL}/api/qr/token`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ email, latitude, longitude }),
+  });
+  if (res.ok) return await res.json();
+  throw new Error(await readError(res, 'Failed to generate QR token'));
 };
 
 export const validateQrToken = async (token) => {
-  try {
-    const res = await fetch(`${BASE_URL}/api/qr/validate`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ token }),
-    });
-    if (res.ok) return await res.json();
-    const err = await res.json();
-    throw new Error(err.detail || 'Invalid QR token');
-  } catch (err) {
-    throw err;
-  }
+  const res = await fetch(`${BASE_URL}/api/qr/validate`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ token }),
+  });
+  if (res.ok) return await res.json();
+  throw new Error(await readError(res, 'Invalid QR token'));
 };

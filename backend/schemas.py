@@ -84,6 +84,16 @@ class HealthResponse(BaseModel):
     version: str
 
 
+class QRTokenRequest(BaseModel):
+    email: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+
+class QRValidateRequest(BaseModel):
+    token: str
+
+
 class QRTokenResponse(BaseModel):
     token: str
     qr_url: str

@@ -5,8 +5,6 @@ import CssBaseline from '@mui/material/CssBaseline';
 
 import Layout from './Pages/Layout';
 import Auth from './Pages/Auth';
-import LoginAdmin from './Pages/LoginAdmin';
-import LoginEmployee from './Pages/LoginEmployee';
 import AdminAccount from './Pages/AdminAccount';
 import EmployeeAccount from './Pages/EmployeeAccount';
 
@@ -63,6 +61,9 @@ function App() {
               <Route path="/admin/dashboard/:emailLink" element={<AdminAccount />} />
               <Route path="/admin/dashboard" element={<AdminAccount />} />
               <Route path="/employee/dashboard" element={<EmployeeAccount />} />
+
+              {/* Any unknown path goes back to the sign-in page */}
+              <Route path="*" element={<Navigate to="/login" replace />} />
             </Route>
           </Routes>
         </BrowserRouter>

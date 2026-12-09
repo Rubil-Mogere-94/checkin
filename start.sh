@@ -1,55 +1,48 @@
 #!/bin/bash
-# Starts Ollama, FastAPI backend, and React frontend
+# Starts the FastAPI backend and the React frontend.
 
-# Function to kill background processes on exit
+# Stop both services on exit
 cleanup() {
     echo ""
     echo "Stopping all services..."
-    [ -n "$BACKEND_PID" ] && kill $BACKEND_PID 2>/dev/null
-    [ -n "$FRONTEND_PID" ] && kill $FRONTEND_PID 2>/dev/null
-    [ -n "$OLLAMA_PID" ] && kill $OLLAMA_PID 2>/dev/null
+    [ -n "${BACKEND_PID:-}" ] && kill "$BACKEND_PID" 2>/dev/null
+    [ -n "${FRONTEND_PID:-}" ] && kill "$FRONTEND_PID" 2>/dev/null
     exit
 }
 
-trap cleanup INT
+trap cleanup INT TERM
 
-# 1. Start Ollama if not running
-if ! curl -s http://localhost:11434/api/tags > /dev/null; then
-    echo "Starting Ollama server..."
-    ./ollama serve &
-    OLLAMA_PID=$!
-    # Wait for Ollama to be ready
-    echo "Waiting for Ollama to initialize..."
-    until curl -s http://localhost:11434/api/tags > /dev/null; do
-        sleep 2
-    done
-else
-    echo "Ollama is already running."
+# 1. Backend virtual environment
+if [ ! -x backend/venv/bin/python ]; then
+    echo "Creating Python virtual environment..."
+    python3 -m venv backend/venv
+    backend/venv/bin/pip install --upgrade pip
+    backend/venv/bin/pip install -r backend/requirements.txt
 fi
 
-# 2. Ensure model is pulled
-MODEL="tinyllama"
-echo "Ensuring AI model '$MODEL' is available..."
-./ollama pull $MODEL
+# Port 8000 is often used by other local services; override with BACKEND_PORT.
+BACKEND_PORT="${BACKEND_PORT:-8001}"
 
-# 3. Start FastAPI backend
-echo "Starting FastAPI backend on http://127.0.0.1:8000 ..."
-# We run from root to avoid ModuleNotFoundError for 'backend'
-source backend/venv/bin/activate
-uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
+echo "Starting FastAPI backend on http://127.0.0.1:$BACKEND_PORT ..."
+backend/venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port "$BACKEND_PORT" &
 BACKEND_PID=$!
 
-# 4. Start React frontend
+# 2. Frontend dependencies
+if [ ! -d node_modules ]; then
+    echo "Installing frontend dependencies..."
+    npm install --legacy-peer-deps
+fi
+
 echo "Starting React frontend on http://localhost:3000 ..."
 npm start &
 FRONTEND_PID=$!
 
 echo ""
 echo "===================================================="
-echo "🚀 Full stack running: Ollama ($MODEL) + Backend + Frontend"
+echo "🚀 Backend + Frontend are starting"
 echo "Frontend: http://localhost:3000"
-echo "Backend:  http://127.0.0.1:8000"
-echo "Press Ctrl+C to stop all services."
+echo "Backend:  http://127.0.0.1:$BACKEND_PORT/docs"
+echo "Press Ctrl+C to stop both services."
 echo "===================================================="
 
 wait

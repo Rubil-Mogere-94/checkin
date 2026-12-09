@@ -1,16 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
-import bcrypt
+import os
 from datetime import datetime, timedelta
 from typing import Optional
+
+import bcrypt
 import jwt
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
 from .. import models, schemas
 from ..database import get_db
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-SECRET_KEY = "checkin_secret_key_change_in_production"
+SECRET_KEY = os.environ.get("SECRET_KEY", "checkin_secret_key_change_in_production")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 8  # 8 hours
 
@@ -19,13 +23,26 @@ _revoked_tokens: set = set()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
+# bcrypt only reads the first 72 bytes of a password.
+_BCRYPT_MAX_BYTES = 72
+
+
+def _truncate(password: str) -> bytes:
+    return password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    if not hashed_password:
+        return False
+    try:
+        return bcrypt.checkpw(_truncate(plain_password), hashed_password.encode("utf-8"))
+    except (ValueError, TypeError):
+        # Stored hash is not a valid bcrypt hash.
+        return False
 
 
 def get_password_hash(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return bcrypt.hashpw(_truncate(password), bcrypt.gensalt()).decode("utf-8")
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -64,7 +81,7 @@ def get_current_user(
     email: str = payload.get("sub")
     if not email:
         raise credentials_error
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user = db.query(models.User).filter(func.lower(models.User.email) == email.lower()).first()
     if not user:
         raise credentials_error
     return user
@@ -75,13 +92,18 @@ def get_current_user(
 @router.post("/register", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
     """Create a new account. Must only be called by admin dashboard enrolment flow."""
-    existing = db.query(models.User).filter(models.User.email == user.email).first()
+    email = (user.email or "").strip().lower()
+    if not email or not user.password:
+        raise HTTPException(status_code=400, detail="Email and password are required")
+
+    existing = db.query(models.User).filter(func.lower(models.User.email) == email).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
+
     db_user = models.User(
-        email=user.email,
+        email=email,
         hashed_password=get_password_hash(user.password),
-        role=user.role,
+        role=user.role or "employee",
     )
     db.add(db_user)
     db.commit()
@@ -92,7 +114,8 @@ def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
 @router.post("/login", response_model=schemas.Token)
 def login(user: schemas.UserCreate, db: Session = Depends(get_db)):
     """Authenticate and return a JWT. Role is determined from the database record."""
-    db_user = db.query(models.User).filter(models.User.email == user.email).first()
+    email = (user.email or "").strip().lower()
+    db_user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
     if not db_user or not verify_password(user.password, db_user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
