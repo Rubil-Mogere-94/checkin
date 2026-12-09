@@ -2053,10 +2053,15 @@ tbody tr:hover {
   background: rgba(12, 25, 20, 0.65);
   backdrop-filter: blur(4px);
   z-index: 100;
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   padding: 18px;
+}
+
+/* Only the modal that is opened gets the `open` class. */
+.modal-backdrop.open {
+  display: flex;
   animation: enter 0.18s ease;
 }
 
